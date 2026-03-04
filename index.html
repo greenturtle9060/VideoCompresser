@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Universal Video Compressor</title>
+<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.6/dist/ffmpeg.min.js"></script>
+<style>
+body {
+  font-family: Arial;
+  text-align: center;
+  padding: 40px;
+  background: #111;
+  color: white;
+}
+#drop {
+  border: 2px dashed #555;
+  padding: 50px;
+  margin: 20px auto;
+  width: 80%;
+  cursor: pointer;
+}
+button {
+  padding: 12px 20px;
+  margin-top: 20px;
+  background: #00ff99;
+  border: none;
+  font-weight: bold;
+  cursor: pointer;
+}
+progress {
+  width: 80%;
+  margin-top: 20px;
+}
+</style>
+</head>
+<body>
+
+<h2>Video Compressor</h2>
+<p>Drop your video below</p>
+
+<div id="drop">Drop video here</div>
+
+<label>Quality (Lower = Smaller File)</label><br>
+<input type="range" min="18" max="35" value="23" id="quality">
+<p>CRF: <span id="qvalue">23</span></p>
+
+<button id="compressBtn" style="display:none;">Compress</button>
+
+<progress id="progress" value="0" max="100"></progress>
+
+<br><br>
+<a id="download"></a>
+
+<script>
+const { createFFmpeg, fetchFile } = FFmpeg;
+const ffmpeg = createFFmpeg({ log: true });
+
+let videoFile;
+
+const drop = document.getElementById("drop");
+const compressBtn = document.getElementById("compressBtn");
+const progressBar = document.getElementById("progress");
+const qualitySlider = document.getElementById("quality");
+const qvalue = document.getElementById("qvalue");
+
+qvalue.innerText = qualitySlider.value;
+
+qualitySlider.oninput = () => {
+  qvalue.innerText = qualitySlider.value;
+};
+
+drop.ondragover = e => e.preventDefault();
+
+drop.ondrop = e => {
+  e.preventDefault();
+  videoFile = e.dataTransfer.files[0];
+  drop.innerHTML = "Loaded: " + videoFile.name;
+  compressBtn.style.display = "inline-block";
+};
+
+compressBtn.onclick = async () => {
+  if (!videoFile) return alert("No file selected.");
+
+  compressBtn.innerText = "Loading FFmpeg...";
+  await ffmpeg.load();
+
+  ffmpeg.setProgress(({ ratio }) => {
+    progressBar.value = ratio * 100;
+  });
+
+  ffmpeg.FS("writeFile", videoFile.name, await fetchFile(videoFile));
+
+  compressBtn.innerText = "Compressing...";
+
+  await ffmpeg.run(
+    "-i", videoFile.name,
+    "-vcodec", "libx264",
+    "-crf", qualitySlider.value,
+    "-preset", "medium",
+    "-acodec", "aac",
+    "-b:a", "128k",
+    "output.mp4"
+  );
+
+  const data = ffmpeg.FS("readFile", "output.mp4");
+
+  const url = URL.createObjectURL(new Blob([data.buffer], { type: "video/mp4" }));
+  const download = document.getElementById("download");
+  download.href = url;
+  download.download = "compressed.mp4";
+  download.innerText = "Download Compressed Video";
+
+  compressBtn.innerText = "Done!";
+};
+</script>
+
+</body>
+</html>
